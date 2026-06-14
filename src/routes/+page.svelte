@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { listWeights, listMeditations, listFeelings, getLatestTip, getSettings } from '$lib/api';
-	import { daysAgo, formatDate, today } from '$lib/utils';
+	import { daysAgo, formatDate, today, localDateString } from '$lib/utils';
 	import type { WeightEntry, MeditationSession, FeelingEntry, AiTip, AppSettings } from '$lib/types';
 
 	let weights = $state<WeightEntry[]>([]);
@@ -9,6 +8,8 @@
 	let feelings = $state<FeelingEntry[]>([]);
 	let latestTip = $state<AiTip | null>(null);
 	let settings = $state<AppSettings>({});
+	let loading = $state(true);
+	let loadError = $state<string | null>(null);
 
 	const weekAgo = daysAgo(7);
 	const monthAgo = daysAgo(30);
@@ -39,8 +40,7 @@
 		for (let i = 0; i < dates.length; i++) {
 			const expected = new Date(todayDate);
 			expected.setDate(expected.getDate() - i);
-			const expectedStr = expected.toISOString().split('T')[0];
-			if (dates[i] === expectedStr) {
+			if (dates[i] === localDateString(expected)) {
 				streak++;
 			} else {
 				break;
@@ -56,6 +56,13 @@
 	let weightMax = $derived(sortedWeights.length > 0 ? Math.max(...sortedWeights.map(w => w.weight_kg)) : 0);
 	let weightRange = $derived(weightMax - weightMin || 1);
 
+	let isFirstRun = $derived(
+		weights.length === 0 &&
+		meditations.length === 0 &&
+		feelings.length === 0 &&
+		!settings.api_key
+	);
+
 	// Streak notification: days since last activity
 	let daysSinceLastEntry = $derived.by(() => {
 		const allDates: string[] = [
@@ -69,33 +76,37 @@
 		return diff;
 	});
 
-	onMount(async () => {
-		const [w, m, f, t, s] = await Promise.all([
-			listWeights(monthAgo),
-			listMeditations(monthAgo),
-			listFeelings(weekAgo),
-			getLatestTip(),
-			getSettings()
-		]);
-		weights = w;
-		meditations = m;
-		feelings = f;
-		latestTip = t;
-		settings = s;
+	$effect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const [w, m, f, t, s] = await Promise.all([
+					listWeights(monthAgo),
+					listMeditations(monthAgo),
+					listFeelings(weekAgo),
+					getLatestTip(),
+					getSettings()
+				]);
+				if (cancelled) return;
+				weights = w;
+				meditations = m;
+				feelings = f;
+				latestTip = t;
+				settings = s;
+			} catch (e) {
+				if (cancelled) return;
+				loadError = e instanceof Error ? e.message : String(e);
+				console.error('Failed to load home page data:', e);
+			} finally {
+				if (!cancelled) loading = false;
+			}
+		})();
+		return () => { cancelled = true; };
 	});
 </script>
 
 <div class="max-w-5xl">
 	<h2 class="text-2xl font-bold mb-6">Inicio</h2>
-
-	<!-- Streak Warning -->
-	{#if daysSinceLastEntry >= 2}
-		<div class="bg-warning/10 border border-warning/30 rounded-lg p-4 mb-6">
-			<p class="text-sm text-warning">
-				Hace {daysSinceLastEntry} días que no registrás nada. ¡Seguí con tu racha!
-			</p>
-		</div>
-	{/if}
 
 	<!-- Quick Actions -->
 	<div class="flex gap-3 mb-6">
@@ -104,6 +115,30 @@
 		<a href="/feelings" class="bg-accent hover:bg-accent-hover text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">+ Registrar Ánimo</a>
 		<a href="/tips" class="bg-bg-tertiary hover:bg-bg-hover text-text-secondary px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-border">Ver Tips IA</a>
 	</div>
+
+	{#if loading}
+		<p class="text-text-muted text-sm">Cargando...</p>
+	{:else if loadError}
+		<p class="text-sm text-danger">Error al cargar: {loadError}</p>
+	{:else}
+	{#if isFirstRun}
+		<div class="bg-accent/5 border border-accent/30 rounded-lg p-5 mb-6">
+			<h3 class="text-sm font-medium text-accent mb-3">Primeros pasos</h3>
+			<ol class="space-y-2 text-sm text-text-secondary list-decimal list-inside">
+				<li>Registrá tu primer <a href="/weight" class="text-accent hover:text-accent-hover">peso</a>, <a href="/meditation" class="text-accent hover:text-accent-hover">meditación</a> o <a href="/feelings" class="text-accent hover:text-accent-hover">ánimo</a>.</li>
+				<li>Pegá tu clave de Claude en <a href="/settings" class="text-accent hover:text-accent-hover">Configuración</a>.</li>
+				<li>Generá <a href="/tips" class="text-accent hover:text-accent-hover">tips personalizados</a> con IA en base a tu data.</li>
+			</ol>
+		</div>
+	{/if}
+	<!-- Streak Warning -->
+	{#if daysSinceLastEntry >= 2}
+		<div class="bg-warning/10 border border-warning/30 rounded-lg p-4 mb-6">
+			<p class="text-sm text-warning">
+				Hace {daysSinceLastEntry} días que no registrás nada. ¡Seguí con tu racha!
+			</p>
+		</div>
+	{/if}
 
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
 		<a href="/weight" class="bg-bg-secondary rounded-lg p-5 border border-border hover:border-accent/50 transition-colors">
@@ -162,7 +197,11 @@
 		</a>
 	</div>
 
-	{#if weights.length > 1}
+	{#if weights.length === 1}
+		<div class="bg-bg-secondary rounded-lg p-5 border border-border mb-6 text-center">
+			<p class="text-text-muted text-sm">Registrá otro peso para ver tu tendencia.</p>
+		</div>
+	{:else if weights.length > 1}
 		<div class="bg-bg-secondary rounded-lg p-5 border border-border mb-6">
 			<h3 class="text-sm text-text-muted mb-4">Tendencia de peso (últimos 30 días)</h3>
 			<div class="relative flex items-end gap-1 h-32">
@@ -196,5 +235,6 @@
 			<p class="text-text-muted text-sm">No hay tips IA aún.</p>
 			<a href="/tips" class="text-accent text-sm hover:text-accent-hover">Generá tus primeros tips</a>
 		</div>
+	{/if}
 	{/if}
 </div>

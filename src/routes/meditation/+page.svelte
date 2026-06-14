@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { listMeditations, createMeditation, updateMeditation, deleteMeditation } from '$lib/api';
 	import { today, nowTime, formatDate, formatTime, daysAgo } from '$lib/utils';
 	import type { MeditationSession } from '$lib/types';
 
 	let sessions = $state<MeditationSession[]>([]);
 	let loading = $state(true);
+	let loadError = $state<string | null>(null);
 
 	let date = $state(today());
 	let time = $state(nowTime());
@@ -24,15 +24,24 @@
 	let editTime = $state('');
 	let editDuration = $state(0);
 	let editNotes = $state('');
+	let editError = $state('');
 
 	// Delete confirm
 	let confirmDeleteId = $state<number | null>(null);
-	let deleteTimer = $state<ReturnType<typeof setTimeout> | null>(null);
+
+	// Month navigation
+	const now = new Date();
+	let viewYear = $state(now.getFullYear());
+	let viewMonth = $state(now.getMonth());
 
 	let weekAgo = daysAgo(7);
 	let thisWeek = $derived(sessions.filter((s) => s.date >= weekAgo));
 	let totalMinutes = $derived(thisWeek.reduce((sum, s) => sum + s.duration_min, 0));
 	let meditationDays = $derived(new Set(sessions.map((s) => s.date)));
+	let monthLabel = $derived(
+		new Date(viewYear, viewMonth, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
+	);
+	let monthDays = $derived(getMonthDays(viewYear, viewMonth));
 
 	let timerDisplay = $derived(() => {
 		const m = Math.floor(timerSeconds / 60);
@@ -40,9 +49,26 @@
 		return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 	});
 
-	onMount(async () => {
-		sessions = await listMeditations();
-		loading = false;
+	$effect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const result = await listMeditations();
+				if (cancelled) return;
+				sessions = result;
+			} catch (e) {
+				if (cancelled) return;
+				loadError = e instanceof Error ? e.message : String(e);
+				console.error('Failed to load meditation page data:', e);
+			} finally {
+				if (!cancelled) loading = false;
+			}
+		})();
+		return () => { cancelled = true; };
+	});
+
+	$effect(() => () => {
+		if (timerInterval) clearInterval(timerInterval);
 	});
 
 	function startTimer() {
@@ -84,9 +110,15 @@
 		editTime = s.time;
 		editDuration = s.duration_min;
 		editNotes = s.notes ?? '';
+		editError = '';
 	}
 
 	async function saveEdit(id: number) {
+		if (!editDuration || editDuration <= 0) {
+			editError = 'La duración debe ser mayor a 0.';
+			return;
+		}
+		editError = '';
 		const updated = await updateMeditation(id, { date: editDate, time: editTime, duration_min: editDuration, notes: editNotes || undefined });
 		sessions = sessions.map(s => s.id === id ? updated : s);
 		editingId = null;
@@ -94,21 +126,15 @@
 
 	function requestDelete(id: number) {
 		confirmDeleteId = id;
-		if (deleteTimer) clearTimeout(deleteTimer);
-		deleteTimer = setTimeout(() => { confirmDeleteId = null; }, 3000);
 	}
 
 	async function confirmDelete(id: number) {
-		if (deleteTimer) clearTimeout(deleteTimer);
 		confirmDeleteId = null;
 		await deleteMeditation(id);
 		sessions = sessions.filter(s => s.id !== id);
 	}
 
-	function getMonthDays(): { date: string; inMonth: boolean }[] {
-		const now = new Date();
-		const year = now.getFullYear();
-		const month = now.getMonth();
+	function getMonthDays(year: number, month: number): { date: string; inMonth: boolean }[] {
 		const firstDay = new Date(year, month, 1);
 		const lastDay = new Date(year, month + 1, 0);
 		const startPad = firstDay.getDay();
@@ -119,6 +145,14 @@
 			days.push({ date: dateStr, inMonth: true });
 		}
 		return days;
+	}
+
+	function prevMonth() {
+		if (viewMonth === 0) { viewYear--; viewMonth = 11; } else viewMonth--;
+	}
+
+	function nextMonth() {
+		if (viewMonth === 11) { viewYear++; viewMonth = 0; } else viewMonth++;
 	}
 </script>
 
@@ -188,12 +222,16 @@
 			</div>
 		</div>
 		<div class="bg-bg-secondary rounded-lg p-5 border border-border">
-			<h3 class="text-sm text-text-muted mb-3">Este mes</h3>
+			<div class="flex items-center justify-between mb-3">
+				<button onclick={prevMonth} aria-label="Mes anterior" class="text-text-muted hover:text-accent text-sm px-2 transition-colors">‹</button>
+				<h3 class="text-sm text-text-muted capitalize">{monthLabel}</h3>
+				<button onclick={nextMonth} aria-label="Mes siguiente" class="text-text-muted hover:text-accent text-sm px-2 transition-colors">›</button>
+			</div>
 			<div class="grid grid-cols-7 gap-1">
 				{#each ['D', 'L', 'M', 'M', 'J', 'V', 'S'] as day}
 					<span class="text-center text-xs text-text-muted">{day}</span>
 				{/each}
-				{#each getMonthDays() as { date: d, inMonth }}
+				{#each monthDays as { date: d, inMonth }}
 					<div class="aspect-square rounded-sm flex items-center justify-center text-xs {!inMonth ? '' : meditationDays.has(d) ? 'bg-accent/60 text-white' : 'bg-bg-tertiary text-text-muted'}">
 						{#if inMonth}{parseInt(d.split('-')[2])}{/if}
 					</div>
@@ -204,20 +242,27 @@
 
 	{#if loading}
 		<p class="text-text-muted text-sm">Cargando...</p>
+	{:else if loadError}
+		<p class="text-sm text-danger">Error al cargar: {loadError}</p>
 	{:else if sessions.length === 0}
 		<p class="text-text-muted text-sm text-center py-8">No hay sesiones de meditación aún. ¡Empezá tu práctica!</p>
 	{:else}
 		<div class="space-y-2">
 			{#each sessions as session (session.id)}
 				{#if editingId === session.id}
-					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-accent flex items-center gap-3">
-						<input type="date" bind:value={editDate} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-32" />
-						<input type="time" bind:value={editTime} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-24" />
-						<input type="number" min="1" bind:value={editDuration} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-20" />
-						<span class="text-xs text-text-muted">min</span>
-						<input type="text" bind:value={editNotes} placeholder="Notas..." class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary flex-1" />
-						<button onclick={() => saveEdit(session.id!)} class="text-accent text-sm font-medium">Guardar</button>
-						<button onclick={() => (editingId = null)} class="text-text-muted text-sm">Cancelar</button>
+					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-accent">
+						<div class="flex items-center gap-3">
+							<input type="date" bind:value={editDate} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-32" />
+							<input type="time" bind:value={editTime} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-24" />
+							<input type="number" min="1" bind:value={editDuration} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-20" />
+							<span class="text-xs text-text-muted">min</span>
+							<input type="text" bind:value={editNotes} placeholder="Notas..." class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary flex-1" />
+							<button onclick={() => saveEdit(session.id!)} class="text-accent text-sm font-medium">Guardar</button>
+							<button onclick={() => { editingId = null; editError = ''; }} class="text-text-muted text-sm">Cancelar</button>
+						</div>
+						{#if editError}
+							<p class="text-xs text-danger mt-2">{editError}</p>
+						{/if}
 					</div>
 				{:else}
 					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-border flex items-center justify-between">

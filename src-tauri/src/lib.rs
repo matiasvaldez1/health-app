@@ -5,6 +5,7 @@ mod handlers;
 mod models;
 mod server;
 mod services;
+mod settings;
 
 use commands::*;
 

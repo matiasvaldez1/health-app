@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { listFeelings, createFeeling, updateFeeling, deleteFeeling } from '$lib/api';
 	import { today, formatDate } from '$lib/utils';
 	import type { FeelingEntry } from '$lib/types';
 
 	let entries = $state<FeelingEntry[]>([]);
 	let loading = $state(true);
+	let loadError = $state<string | null>(null);
 
 	let date = $state(today());
 	let content = $state('');
@@ -17,10 +17,10 @@
 	let editDate = $state('');
 	let editContent = $state('');
 	let editMood = $state<number | undefined>(undefined);
+	let editError = $state('');
 
 	// Delete confirm
 	let confirmDeleteId = $state<number | null>(null);
-	let deleteTimer = $state<ReturnType<typeof setTimeout> | null>(null);
 
 	// Mood chart
 	let moodEntries = $derived(
@@ -30,9 +30,22 @@
 	let moodMax = $derived(moodEntries.length > 0 ? Math.max(...moodEntries.map(e => e.mood_score!)) : 10);
 	let moodRange = $derived(moodMax - moodMin || 1);
 
-	onMount(async () => {
-		entries = await listFeelings();
-		loading = false;
+	$effect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const result = await listFeelings();
+				if (cancelled) return;
+				entries = result;
+			} catch (e) {
+				if (cancelled) return;
+				loadError = e instanceof Error ? e.message : String(e);
+				console.error('Failed to load feelings page data:', e);
+			} finally {
+				if (!cancelled) loading = false;
+			}
+		})();
+		return () => { cancelled = true; };
 	});
 
 	async function handleSubmit() {
@@ -54,9 +67,15 @@
 		editDate = entry.date;
 		editContent = entry.content;
 		editMood = entry.mood_score ?? undefined;
+		editError = '';
 	}
 
 	async function saveEdit(id: number) {
+		if (!editContent.trim()) {
+			editError = 'La entrada no puede estar vacía.';
+			return;
+		}
+		editError = '';
 		const updated = await updateFeeling(id, { date: editDate, content: editContent.trim(), mood_score: editMood || undefined });
 		entries = entries.map(e => e.id === id ? updated : e);
 		editingId = null;
@@ -64,12 +83,9 @@
 
 	function requestDelete(id: number) {
 		confirmDeleteId = id;
-		if (deleteTimer) clearTimeout(deleteTimer);
-		deleteTimer = setTimeout(() => { confirmDeleteId = null; }, 3000);
 	}
 
 	async function confirmDelete(id: number) {
-		if (deleteTimer) clearTimeout(deleteTimer);
 		confirmDeleteId = null;
 		await deleteFeeling(id);
 		entries = entries.filter(e => e.id !== id);
@@ -88,6 +104,10 @@
 			<div>
 				<label for="mood" class="block text-sm text-text-muted mb-1">Nivel de ánimo (opcional): {moodScore ?? '-'}/10</label>
 				<input id="mood" type="range" min="1" max="10" bind:value={moodScore} class="w-full accent-accent" />
+				<div class="flex justify-between text-[10px] text-text-muted mt-1">
+					<span>1 · bajo</span>
+					<span>10 · óptimo</span>
+				</div>
 			</div>
 		</div>
 		<div class="mb-4">
@@ -115,10 +135,16 @@
 				<span class="text-xs text-text-muted">{formatDate(moodEntries[moodEntries.length - 1].date)}</span>
 			</div>
 		</div>
+	{:else if moodEntries.length === 1}
+		<div class="bg-bg-secondary rounded-lg p-5 border border-border mb-6 text-center">
+			<p class="text-text-muted text-sm">Registrá otro ánimo con puntaje para ver tu tendencia.</p>
+		</div>
 	{/if}
 
 	{#if loading}
 		<p class="text-text-muted text-sm">Cargando...</p>
+	{:else if loadError}
+		<p class="text-sm text-danger">Error al cargar: {loadError}</p>
 	{:else if entries.length === 0}
 		<p class="text-text-muted text-sm text-center py-8">No hay entradas aún. ¡Empezá a escribir tu diario!</p>
 	{:else}
@@ -134,9 +160,12 @@
 							</div>
 						</div>
 						<textarea bind:value={editContent} rows="3" class="w-full bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary resize-none mb-3"></textarea>
+						{#if editError}
+							<p class="text-xs text-danger mb-2">{editError}</p>
+						{/if}
 						<div class="flex gap-3">
 							<button onclick={() => saveEdit(entry.id!)} class="text-accent text-sm font-medium">Guardar</button>
-							<button onclick={() => (editingId = null)} class="text-text-muted text-sm">Cancelar</button>
+							<button onclick={() => { editingId = null; editError = ''; }} class="text-text-muted text-sm">Cancelar</button>
 						</div>
 					</div>
 				{:else}

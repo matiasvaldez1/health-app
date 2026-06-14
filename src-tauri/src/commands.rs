@@ -2,30 +2,7 @@ use crate::claude;
 use crate::db::DbPool;
 use crate::models::*;
 use crate::services;
-use std::path::PathBuf;
-
-fn config_path() -> PathBuf {
-    let mut path = crate::db::get_db_path();
-    path.pop();
-    path.push("config.json");
-    path
-}
-
-fn read_settings() -> AppSettings {
-    let path = config_path();
-    if path.exists() {
-        let data = std::fs::read_to_string(&path).unwrap_or_default();
-        serde_json::from_str(&data).unwrap_or(AppSettings { api_key: None, weight_goal: None })
-    } else {
-        AppSettings { api_key: None, weight_goal: None }
-    }
-}
-
-fn write_settings(settings: &AppSettings) -> Result<(), String> {
-    let path = config_path();
-    let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(&path, data).map_err(|e| e.to_string())
-}
+use crate::settings;
 
 #[tauri::command]
 pub fn cmd_create_weight(pool: tauri::State<'_, DbPool>, req: CreateWeightRequest) -> Result<WeightEntry, String> {
@@ -79,8 +56,8 @@ pub fn cmd_get_latest_tip(pool: tauri::State<'_, DbPool>) -> Result<Option<AiTip
 
 #[tauri::command]
 pub async fn cmd_generate_tips(pool: tauri::State<'_, DbPool>) -> Result<AiTip, String> {
-    let settings = read_settings();
-    let api_key = settings.api_key.ok_or("No API key configured. Go to Settings to add your Claude API key.")?;
+    let api_key = settings::get_api_key()
+        .ok_or("No API key configured. Go to Settings to add your Claude API key.")?;
 
     let total = services::get_total_entries_count(&pool)?;
     if total == 0 {
@@ -117,31 +94,17 @@ pub fn cmd_check_tips_stale(pool: tauri::State<'_, DbPool>) -> Result<bool, Stri
 
 #[tauri::command]
 pub fn cmd_get_settings() -> Result<AppSettings, String> {
-    let mut settings = read_settings();
-    if let Some(ref key) = settings.api_key {
-        if key.len() > 8 {
-            settings.api_key = Some(format!("{}...{}", &key[..4], &key[key.len() - 4..]));
-        }
-    }
-    Ok(settings)
+    Ok(settings::load_masked_settings())
 }
 
 #[tauri::command]
 pub fn cmd_save_settings(settings: AppSettings) -> Result<(), String> {
-    let mut current = read_settings();
-    if let Some(key) = settings.api_key {
-        current.api_key = Some(key);
-    }
-    if settings.weight_goal.is_some() {
-        current.weight_goal = settings.weight_goal;
-    }
-    write_settings(&current)
+    crate::settings::save_settings(settings)
 }
 
 #[tauri::command]
 pub fn cmd_has_api_key() -> Result<bool, String> {
-    let settings = read_settings();
-    Ok(settings.api_key.is_some())
+    Ok(settings::has_api_key())
 }
 
 #[tauri::command]

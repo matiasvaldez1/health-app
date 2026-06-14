@@ -1,15 +1,20 @@
+export function localDateString(d: Date): string {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function today(): string {
-	return new Date().toISOString().split('T')[0];
+	return localDateString(new Date());
 }
 
 export function nowTime(): string {
-	return new Date().toTimeString().slice(0, 5);
+	const d = new Date();
+	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export function daysAgo(n: number): string {
 	const d = new Date();
 	d.setDate(d.getDate() - n);
-	return d.toISOString().split('T')[0];
+	return localDateString(d);
 }
 
 export function formatDate(dateStr: string): string {
@@ -18,8 +23,6 @@ export function formatDate(dateStr: string): string {
 }
 
 export function formatTime(timeStr: string): string {
-	const [h, m] = timeStr.split(':').map(Number);
-	const ampm = h >= 12 ? 'PM' : 'AM';
-	const hour = h % 12 || 12;
-	return `${hour}:${m.toString().padStart(2, '0')} ${ampm}`;
+	const [h, m] = timeStr.split(':');
+	return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
 }

@@ -54,18 +54,36 @@ async fn serve_static(req: Request) -> Response {
     (StatusCode::NOT_FOUND, "Not found").into_response()
 }
 
-pub async fn start_server(pool: DbPool, port: u16) {
+pub async fn start_server(pool: DbPool, preferred_port: u16) {
     let app = Router::new()
         .nest("/api", api_routes())
         .fallback(serve_static)
         .layer(CorsLayer::permissive())
         .layer(Extension(pool));
 
-    let addr = format!("127.0.0.1:{}", port);
-    eprintln!("HTTP server listening on http://{}", addr);
+    let mut bound: Option<(tokio::net::TcpListener, u16)> = None;
+    for port in preferred_port..preferred_port.saturating_add(8) {
+        let addr = format!("127.0.0.1:{}", port);
+        match tokio::net::TcpListener::bind(&addr).await {
+            Ok(listener) => {
+                eprintln!("HTTP server listening on http://{}", addr);
+                bound = Some((listener, port));
+                break;
+            }
+            Err(e) => eprintln!("Port {} unavailable ({}), trying next.", port, e),
+        }
+    }
 
-    let listener = tokio::net::TcpListener::bind(&addr)
-        .await
-        .expect("failed to bind HTTP server");
-    axum::serve(listener, app).await.expect("HTTP server error");
+    let Some((listener, _port)) = bound else {
+        eprintln!(
+            "WARNING: no available port in {}..{}. Browser access to the API is disabled this session.",
+            preferred_port,
+            preferred_port.saturating_add(8)
+        );
+        return;
+    };
+
+    if let Err(e) = axum::serve(listener, app).await {
+        eprintln!("HTTP server error: {}", e);
+    }
 }

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import type {
 	WeightEntry,
 	MeditationSession,
@@ -19,8 +20,7 @@ function isTauri(): boolean {
 
 const API_BASE = 'http://localhost:3333';
 
-async function tauriInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-	const { invoke } = await import('@tauri-apps/api/core');
+function tauriInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 	return invoke<T>(command, args);
 }
 

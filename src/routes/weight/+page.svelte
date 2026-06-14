@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { listWeights, createWeight, updateWeight, deleteWeight, getSettings } from '$lib/api';
 	import { today, formatDate } from '$lib/utils';
 	import type { WeightEntry, AppSettings } from '$lib/types';
 
 	let entries = $state<WeightEntry[]>([]);
 	let loading = $state(true);
+	let loadError = $state<string | null>(null);
 	let settings = $state<AppSettings>({});
 
 	let date = $state(today());
@@ -17,20 +17,32 @@
 	let editWeight = $state(0);
 	let editDate = $state('');
 	let editNotes = $state('');
+	let editError = $state('');
 
 	let confirmDeleteId = $state<number | null>(null);
-	let deleteTimer = $state<ReturnType<typeof setTimeout> | null>(null);
 
 	let sorted = $derived([...entries].reverse());
 	let chartMin = $derived(sorted.length > 0 ? Math.min(...sorted.map(w => w.weight_kg)) : 0);
 	let chartMax = $derived(sorted.length > 0 ? Math.max(...sorted.map(w => w.weight_kg)) : 0);
 	let chartRange = $derived(chartMax - chartMin || 1);
 
-	onMount(async () => {
-		const [w, s] = await Promise.all([listWeights(), getSettings()]);
-		entries = w;
-		settings = s;
-		loading = false;
+	$effect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const [w, s] = await Promise.all([listWeights(), getSettings()]);
+				if (cancelled) return;
+				entries = w;
+				settings = s;
+			} catch (e) {
+				if (cancelled) return;
+				loadError = e instanceof Error ? e.message : String(e);
+				console.error('Failed to load weight page data:', e);
+			} finally {
+				if (!cancelled) loading = false;
+			}
+		})();
+		return () => { cancelled = true; };
 	});
 
 	async function handleSubmit() {
@@ -52,13 +64,20 @@
 		editWeight = entry.weight_kg;
 		editDate = entry.date;
 		editNotes = entry.notes ?? '';
+		editError = '';
 	}
 
 	function cancelEdit() {
 		editingId = null;
+		editError = '';
 	}
 
 	async function saveEdit(id: number) {
+		if (!editWeight || editWeight <= 0) {
+			editError = 'El peso debe ser mayor a 0.';
+			return;
+		}
+		editError = '';
 		const updated = await updateWeight(id, {
 			weight_kg: editWeight,
 			date: editDate,
@@ -70,12 +89,9 @@
 
 	function requestDelete(id: number) {
 		confirmDeleteId = id;
-		if (deleteTimer) clearTimeout(deleteTimer);
-		deleteTimer = setTimeout(() => { confirmDeleteId = null; }, 3000);
 	}
 
 	async function confirmDelete(id: number) {
-		if (deleteTimer) clearTimeout(deleteTimer);
 		confirmDeleteId = null;
 		await deleteWeight(id);
 		entries = entries.filter(e => e.id !== id);
@@ -105,7 +121,11 @@
 		</button>
 	</form>
 
-	{#if entries.length > 1}
+	{#if entries.length === 1}
+		<div class="bg-bg-secondary rounded-lg p-5 border border-border mb-6 text-center">
+			<p class="text-text-muted text-sm">Registrá otro peso para ver tu evolución.</p>
+		</div>
+	{:else if entries.length > 1}
 		<div class="bg-bg-secondary rounded-lg p-5 border border-border mb-6">
 			<h3 class="text-sm text-text-muted mb-4">Evolución del peso</h3>
 			<div class="relative flex items-end gap-1 h-40">
@@ -129,18 +149,25 @@
 
 	{#if loading}
 		<p class="text-text-muted text-sm">Cargando...</p>
+	{:else if loadError}
+		<p class="text-sm text-danger">Error al cargar: {loadError}</p>
 	{:else if entries.length === 0}
 		<p class="text-text-muted text-sm text-center py-8">No hay registros de peso aún. ¡Registrá tu primer peso arriba!</p>
 	{:else}
 		<div class="space-y-2">
 			{#each entries as entry (entry.id)}
 				{#if editingId === entry.id}
-					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-accent flex items-center gap-3">
-						<input type="date" bind:value={editDate} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-36" />
-						<input type="number" step="0.1" bind:value={editWeight} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-24" />
-						<input type="text" bind:value={editNotes} placeholder="Notas..." class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary flex-1" />
-						<button onclick={() => saveEdit(entry.id!)} class="text-accent text-sm font-medium">Guardar</button>
-						<button onclick={cancelEdit} class="text-text-muted text-sm">Cancelar</button>
+					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-accent">
+						<div class="flex items-center gap-3">
+							<input type="date" bind:value={editDate} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-36" />
+							<input type="number" step="0.1" min="0.1" bind:value={editWeight} class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary w-24" />
+							<input type="text" bind:value={editNotes} placeholder="Notas..." class="bg-bg-tertiary border border-border rounded px-2 py-1 text-sm text-text-primary flex-1" />
+							<button onclick={() => saveEdit(entry.id!)} class="text-accent text-sm font-medium">Guardar</button>
+							<button onclick={cancelEdit} class="text-text-muted text-sm">Cancelar</button>
+						</div>
+						{#if editError}
+							<p class="text-xs text-danger mt-2">{editError}</p>
+						{/if}
 					</div>
 				{:else}
 					<div class="bg-bg-secondary rounded-lg px-5 py-3 border border-border flex items-center justify-between">

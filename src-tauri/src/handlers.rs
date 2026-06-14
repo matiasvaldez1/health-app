@@ -10,6 +10,7 @@ use crate::claude;
 use crate::db::DbPool;
 use crate::models::*;
 use crate::services;
+use crate::settings;
 
 #[derive(Deserialize)]
 pub struct DateRange {
@@ -101,21 +102,7 @@ pub async fn get_latest_tip(
 pub async fn generate_tips(
     Extension(pool): Extension<DbPool>,
 ) -> ApiResult<AiTip> {
-    let config_path = {
-        let mut p = crate::db::get_db_path();
-        p.pop();
-        p.push("config.json");
-        p
-    };
-
-    let settings: AppSettings = if config_path.exists() {
-        let data = std::fs::read_to_string(&config_path).unwrap_or_default();
-        serde_json::from_str(&data).unwrap_or(AppSettings { api_key: None, weight_goal: None })
-    } else {
-        AppSettings { api_key: None, weight_goal: None }
-    };
-
-    let api_key = settings.api_key.ok_or((
+    let api_key = settings::get_api_key().ok_or((
         StatusCode::BAD_REQUEST,
         "No API key configured".to_string(),
     ))?;
@@ -154,54 +141,13 @@ pub async fn check_tips_stale(
 }
 
 pub async fn get_settings() -> ApiResult<AppSettings> {
-    let config_path = {
-        let mut p = crate::db::get_db_path();
-        p.pop();
-        p.push("config.json");
-        p
-    };
-
-    let mut settings: AppSettings = if config_path.exists() {
-        let data = std::fs::read_to_string(&config_path).unwrap_or_default();
-        serde_json::from_str(&data).unwrap_or(AppSettings { api_key: None, weight_goal: None })
-    } else {
-        AppSettings { api_key: None, weight_goal: None }
-    };
-
-    if let Some(ref key) = settings.api_key {
-        if key.len() > 8 {
-            settings.api_key = Some(format!("{}...{}", &key[..4], &key[key.len() - 4..]));
-        }
-    }
-    Ok(Json(settings))
+    Ok(Json(settings::load_masked_settings()))
 }
 
 pub async fn save_settings(
-    Json(settings): Json<AppSettings>,
+    Json(incoming): Json<AppSettings>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let config_path = {
-        let mut p = crate::db::get_db_path();
-        p.pop();
-        p.push("config.json");
-        p
-    };
-
-    let mut current: AppSettings = if config_path.exists() {
-        let existing = std::fs::read_to_string(&config_path).unwrap_or_default();
-        serde_json::from_str(&existing).unwrap_or(AppSettings { api_key: None, weight_goal: None })
-    } else {
-        AppSettings { api_key: None, weight_goal: None }
-    };
-
-    if let Some(key) = settings.api_key {
-        current.api_key = Some(key);
-    }
-    if settings.weight_goal.is_some() {
-        current.weight_goal = settings.weight_goal;
-    }
-
-    let data = serde_json::to_string_pretty(&current).map_err(|e| err(e.to_string()))?;
-    std::fs::write(&config_path, data).map_err(|e| err(e.to_string()))?;
+    settings::save_settings(incoming).map_err(err)?;
     Ok(StatusCode::OK)
 }
 
