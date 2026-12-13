@@ -84,8 +84,10 @@ pub struct UpdateFeelingRequest {
     pub mood_score: Option<i32>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ExportData {
+    pub menus: Vec<crate::menu::Menu>,
+    pub plan: Vec<crate::plan::Record>,
     pub weights: Vec<WeightEntry>,
     pub meditations: Vec<MeditationSession>,
     pub feelings: Vec<FeelingEntry>,
@@ -95,4 +97,6 @@ pub struct ExportData {
 pub struct AppSettings {
     pub api_key: Option<String>,
     pub weight_goal: Option<f64>,
+    #[serde(default)]
+    pub reminders: Option<bool>,
 }

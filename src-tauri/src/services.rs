@@ -382,7 +382,7 @@ pub fn export_all_data(pool: &DbPool) -> Result<ExportData, String> {
     let weights = list_weights(pool, None, None)?;
     let meditations = list_meditations(pool, None, None)?;
     let feelings = list_feelings(pool, None, None)?;
-    Ok(ExportData { weights, meditations, feelings })
+    Ok(ExportData { menus: crate::menu::list(pool, None)?, weights, meditations, feelings, plan: crate::plan::list(pool)? })
 }
 
 pub fn compute_data_hash(pool: &DbPool) -> Result<String, String> {

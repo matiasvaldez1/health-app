@@ -9,6 +9,8 @@ const KEYRING_USER: &str = "claude_api_key";
 struct DiskConfig {
     #[serde(default)]
     weight_goal: Option<f64>,
+    #[serde(default)]
+    reminders: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     api_key: Option<String>,
 }
@@ -84,6 +86,7 @@ pub fn load_masked_settings() -> AppSettings {
     AppSettings {
         api_key,
         weight_goal: disk.weight_goal,
+        reminders: Some(disk.reminders),
     }
 }
 
@@ -94,11 +97,20 @@ pub fn save_settings(incoming: AppSettings) -> Result<(), String> {
             set_api_key(trimmed)?;
         }
     }
-    if incoming.weight_goal.is_some() {
+    if incoming.weight_goal.is_some() || incoming.reminders.is_some() {
         let mut disk = read_disk();
-        disk.weight_goal = incoming.weight_goal;
+        if incoming.weight_goal.is_some() {
+            disk.weight_goal = incoming.weight_goal;
+        }
+        if let Some(reminders) = incoming.reminders {
+            disk.reminders = reminders;
+        }
         disk.api_key = None;
         write_disk(&disk)?;
     }
     Ok(())
+}
+
+pub fn reminders_enabled() -> bool {
+    read_disk().reminders
 }

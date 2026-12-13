@@ -4,10 +4,11 @@ use crate::services;
 use serde::{Deserialize, Serialize};
 
 const CLAUDE_API_URL: &str = "https://api.anthropic.com/v1/messages";
-// Pinned snapshot for reproducible output. When Anthropic retires this snapshot,
-// the API returns a clear deprecation error — bump to the next stable model and
-// update MODEL_DISPLAY in src/routes/settings/+page.svelte to match.
-const MODEL: &str = "claude-sonnet-4-20250514";
+// Alias form — auto-tracks the current Sonnet 4.6 snapshot so the app keeps
+// working when Anthropic retires individual snapshots. Trades exact
+// reproducibility for stability. Keep MODEL_DISPLAY in src/routes/settings/+page.svelte
+// in sync when bumping the major version here.
+const MODEL: &str = "claude-sonnet-4-6";
 
 #[derive(Serialize)]
 struct ApiRequest {
@@ -168,13 +169,14 @@ pub async fn generate_tips(api_key: &str, pool: &DbPool) -> Result<String, Strin
         let body = resp.text().await.unwrap_or_default();
         eprintln!("Claude API non-success {}: {}", status, body);
         let friendly = match status.as_u16() {
-            401 | 403 => "Tu clave de Claude no es válida o no tiene permisos. Revisala en Configuración.",
-            429 => "Llegaste al límite de la API de Claude. Esperá unos minutos antes de volver a intentar.",
-            400 => "La solicitud a Claude no fue aceptada. Si el problema persiste, avisanos.",
-            500..=599 => "La API de Claude no está respondiendo bien ahora mismo. Intentá de nuevo en un rato.",
-            _ => "Hubo un error al generar los tips. Probá de nuevo más tarde.",
+            401 | 403 => "Tu clave de Claude no es válida o no tiene permisos. Revisala en Configuración.".to_string(),
+            404 => "El modelo de Claude configurado ya no está disponible. Actualizá la app.".to_string(),
+            429 => "Llegaste al límite de la API de Claude. Esperá unos minutos antes de volver a intentar.".to_string(),
+            400 => "La solicitud a Claude no fue aceptada. Si el problema persiste, avisanos.".to_string(),
+            500..=599 => "La API de Claude no está respondiendo bien ahora mismo. Intentá de nuevo en un rato.".to_string(),
+            _ => format!("La API de Claude respondió con un error inesperado (status {}). Probá de nuevo más tarde.", status.as_u16()),
         };
-        return Err(friendly.to_string());
+        return Err(friendly);
     }
 
     let api_resp: ApiResponse = resp

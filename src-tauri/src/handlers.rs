@@ -180,3 +180,35 @@ pub async fn export_data(
 ) -> ApiResult<ExportData> {
     services::export_all_data(&pool).map(Json).map_err(err)
 }
+
+pub async fn list_plan(Extension(pool): Extension<DbPool>) -> ApiResult<Vec<crate::plan::Record>> {
+    crate::plan::list(&pool).map(Json).map_err(err)
+}
+
+pub async fn save_plan(
+    Extension(pool): Extension<DbPool>,
+    Json(record): Json<crate::plan::Record>,
+) -> ApiResult<crate::plan::Record> {
+    crate::plan::save(&pool, record).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
+pub async fn delete_plan(
+    Extension(pool): Extension<DbPool>,
+    Path((kind, date)): Path<(String, chrono::NaiveDate)>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    crate::plan::delete(&pool, &kind, date).map(|_| StatusCode::NO_CONTENT).map_err(err)
+}
+
+pub async fn get_menu(
+    Extension(pool): Extension<DbPool>,
+    Path(monday): Path<chrono::NaiveDate>,
+) -> ApiResult<Option<crate::menu::Menu>> {
+    Ok(Json(crate::menu::list(&pool, Some(monday)).map_err(err)?.pop()))
+}
+
+pub async fn save_menu(
+    Extension(pool): Extension<DbPool>,
+    Json(menu): Json<crate::menu::Menu>,
+) -> ApiResult<crate::menu::Menu> {
+    crate::menu::save(&pool, menu).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, e))
+}

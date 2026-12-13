@@ -21,3 +21,37 @@ body {
 	color: var(--color-text-primary);
 	font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
+
+.tracker {
+	color-scheme: dark;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+.tracker .panel {
+	background: var(--color-bg-secondary);
+	border: 1px solid var(--color-border);
+	border-radius: 10px;
+	padding: clamp(14px, 2vw, 22px);
+	min-width: 0;
+}
+.tracker :where(input:not([type=checkbox]), textarea, select, .secondary) {
+	background: var(--color-bg-tertiary);
+	border: 1px solid #464646;
+	color: var(--color-text-primary);
+	border-radius: 6px;
+	padding: 6px 10px;
+	min-width: 0;
+}
+.tracker input[type=checkbox] { accent-color: var(--color-accent); width: 17px; height: 17px; cursor: pointer; }
+.tracker button:enabled, .tracker summary { cursor: pointer; }
+.tracker button:disabled { opacity: .45; }
+.tracker .primary {
+	border-radius: 6px;
+	padding: 8px 16px;
+	color: #061b12;
+	background: var(--color-accent);
+	font-weight: 600;
+}
+.tracker .primary:enabled:hover { background: #34d399; }
+.tracker .secondary:hover { background: #363636; }
+.tracker :focus-visible { outline: 2px solid #6ee7b7; outline-offset: 2px; }

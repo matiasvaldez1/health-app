@@ -16,6 +16,10 @@ static BUILD_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../build");
 
 fn api_routes() -> Router {
     Router::new()
+        .route("/menus/:monday", get(handlers::get_menu))
+        .route("/menus", post(handlers::save_menu))
+        .route("/plan", get(handlers::list_plan).post(handlers::save_plan))
+        .route("/plan/:kind/:date", delete(handlers::delete_plan))
         .route("/weight", get(handlers::list_weights).post(handlers::create_weight))
         .route("/weight/:id", delete(handlers::delete_weight).put(handlers::update_weight))
         .route("/meditation", get(handlers::list_meditations).post(handlers::create_meditation))
@@ -58,7 +62,10 @@ pub async fn start_server(pool: DbPool, preferred_port: u16) {
     let app = Router::new()
         .nest("/api", api_routes())
         .fallback(serve_static)
-        .layer(CorsLayer::permissive())
+        .layer(CorsLayer::permissive().allow_origin([
+            "http://localhost:5173".parse().unwrap(),
+            "http://127.0.0.1:5173".parse().unwrap(),
+        ]))
         .layer(Extension(pool));
 
     let mut bound: Option<(tokio::net::TcpListener, u16)> = None;

@@ -40,6 +40,9 @@ pub fn init_pool() -> DbPool {
 pub fn run_migrations(pool: &DbPool) {
     let conn = pool.get().expect("failed to get db connection for migrations");
     let sql = include_str!("../migrations/001_init.sql");
-    conn.execute_batch(sql)
-        .expect("failed to run migrations");
+    conn.execute_batch(sql).expect("failed to run migrations");
+    conn.execute_batch(include_str!("../migrations/002_plan.sql"))
+        .expect("failed to migrate plan records");
+    conn.execute_batch(include_str!("../migrations/003_nutrition.sql"))
+        .expect("failed to migrate nutrition");
 }
