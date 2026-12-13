@@ -83,7 +83,7 @@
 
 <div class="tracker max-w-4xl">
 	<header class="flex items-center flex-wrap justify-between gap-3 mb-5">
-		<h2 class="text-2xl font-bold">Plan diario</h2>
+		<h2 class="text-2xl font-bold">Historial</h2>
 		<div class="flex gap-2 items-center">
 			<button class="secondary" onclick={() => select(today())}>Hoy</button>
 			<input type="date" aria-label="Fecha del plan" value={day.date} max={today()}

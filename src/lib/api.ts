@@ -5,15 +5,8 @@ import type {
 	PlanRecord,
 	Checkup,
 	WeightEntry,
-	MeditationSession,
-	FeelingEntry,
-	AiTip,
 	CreateWeightRequest,
-	CreateMeditationRequest,
-	CreateFeelingRequest,
 	UpdateWeightRequest,
-	UpdateMeditationRequest,
-	UpdateFeelingRequest,
 	ExportData,
 	AppSettings
 } from './types';
@@ -88,72 +81,7 @@ export async function deleteWeight(id: number): Promise<void> {
 	return httpDelete(`/api/weight/${id}`);
 }
 
-// Meditation
-export async function createMeditation(req: CreateMeditationRequest): Promise<MeditationSession> {
-	if (isTauri()) return tauriInvoke('cmd_create_meditation', { req });
-	return httpPost('/api/meditation', req);
-}
-
-export async function listMeditations(from?: string, to?: string): Promise<MeditationSession[]> {
-	if (isTauri()) return tauriInvoke('cmd_list_meditations', { from: from ?? null, to: to ?? null });
-	const params = new URLSearchParams();
-	if (from) params.set('from', from);
-	if (to) params.set('to', to);
-	const qs = params.toString();
-	return httpGet(`/api/meditation${qs ? '?' + qs : ''}`);
-}
-
-export async function updateMeditation(id: number, req: UpdateMeditationRequest): Promise<MeditationSession> {
-	if (isTauri()) return tauriInvoke('cmd_update_meditation', { id, req });
-	return httpPut(`/api/meditation/${id}`, req);
-}
-
-export async function deleteMeditation(id: number): Promise<void> {
-	if (isTauri()) return tauriInvoke('cmd_delete_meditation', { id });
-	return httpDelete(`/api/meditation/${id}`);
-}
-
 // Feelings
-export async function createFeeling(req: CreateFeelingRequest): Promise<FeelingEntry> {
-	if (isTauri()) return tauriInvoke('cmd_create_feeling', { req });
-	return httpPost('/api/feelings', req);
-}
-
-export async function listFeelings(from?: string, to?: string): Promise<FeelingEntry[]> {
-	if (isTauri()) return tauriInvoke('cmd_list_feelings', { from: from ?? null, to: to ?? null });
-	const params = new URLSearchParams();
-	if (from) params.set('from', from);
-	if (to) params.set('to', to);
-	const qs = params.toString();
-	return httpGet(`/api/feelings${qs ? '?' + qs : ''}`);
-}
-
-export async function updateFeeling(id: number, req: UpdateFeelingRequest): Promise<FeelingEntry> {
-	if (isTauri()) return tauriInvoke('cmd_update_feeling', { id, req });
-	return httpPut(`/api/feelings/${id}`, req);
-}
-
-export async function deleteFeeling(id: number): Promise<void> {
-	if (isTauri()) return tauriInvoke('cmd_delete_feeling', { id });
-	return httpDelete(`/api/feelings/${id}`);
-}
-
-// AI Tips
-export async function getLatestTip(): Promise<AiTip | null> {
-	if (isTauri()) return tauriInvoke('cmd_get_latest_tip');
-	return httpGet('/api/tips/latest');
-}
-
-export async function generateTips(): Promise<AiTip> {
-	if (isTauri()) return tauriInvoke('cmd_generate_tips');
-	return httpPost('/api/tips/generate');
-}
-
-export async function checkTipsStale(): Promise<boolean> {
-	if (isTauri()) return tauriInvoke('cmd_check_tips_stale');
-	return httpGet('/api/tips/stale');
-}
-
 // Export
 export async function exportData(): Promise<ExportData> {
 	if (isTauri()) return tauriInvoke('cmd_export_data');
@@ -169,12 +97,6 @@ export async function getSettings(): Promise<AppSettings> {
 export async function saveSettings(settings: AppSettings): Promise<void> {
 	if (isTauri()) return tauriInvoke('cmd_save_settings', { settings });
 	await httpPost('/api/settings', settings);
-}
-
-export async function hasApiKey(): Promise<boolean> {
-	if (isTauri()) return tauriInvoke('cmd_has_api_key');
-	const s = await getSettings();
-	return !!s.api_key;
 }
 
 export async function listPlan(): Promise<PlanRecord[]> {

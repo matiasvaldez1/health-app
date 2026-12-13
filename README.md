@@ -4,24 +4,24 @@ App local de seguimiento de salud para macOS, con acceso desde el navegador.
 
 ## Funcionalidades
 
-- **Plan diario** — cuatro comidas con kcal editables, extras, caminatas, horas de sueño, calistenia y notas de rendimiento. La semana va de lunes a domingo.
+- **Hoy** — pantalla principal: marcás cada comida del menú con un toque, sumás caminata, sueño, calistenia, hambre y peso; se guarda solo.
+- **Historial** — cuatro comidas con kcal editables, extras, caminatas, horas de sueño, calistenia y notas de rendimiento. La semana va de lunes a domingo.
 - **Controles** — mediciones antropométricas por fecha, comparación con la primera consulta y gráfico por indicador.
 - **Registro de peso** — pesajes diarios y pesos de los controles en un mismo gráfico
-- **Registro de meditación** — sesiones con fecha, hora, duración y calendario mensual
-- **Diario de estado de ánimo** — entradas de texto libre con puntaje de ánimo (1-10)
-- **Tips de salud con IA** — tips personalizados generados por Claude basados en tus datos
+- **Menú y compras** — menú semanal con las alternativas del plan, lista de compras y porciones para meal prep
+- **Recordatorios** — notificaciones de macOS para comidas, caminatas y sueño
+- **Informe para la consulta** — PDF con mediciones y adherencia desde el último control
 - **Dashboard** — resumen con métricas, tendencias, racha y acciones rápidas
 - **Meta de peso** — configurá un objetivo y seguí tu progreso
-- **Timer de meditación** — cronómetro integrado que autocompleta la duración
 - **Exportar datos** — descargá tus datos en JSON o CSV
 
 ## Seguimiento del plan
 
-En **Plan diario**, marcá cada comida para cargar las kcal orientativas del menú base o escribí el valor de tu alternativa. Los extras se suman al total. El rango de referencia es 2.300 a 2.400 kcal, con un mínimo de 2.000. El contador suma cuatro comidas, dos bloques de 30 minutos de caminata y ocho horas de sueño. Una caminata continua de una hora cuenta como dos bloques. Las tres clases de calistenia se siguen por semana. Usá **Guardar día** antes de cambiar de fecha.
+En **Hoy** o **Historial**, marcá cada comida para cargar las kcal orientativas del menú base o escribí el valor de tu alternativa. Los extras se suman al total. El rango de referencia es 2.300 a 2.400 kcal, con un mínimo de 2.000. El contador suma cuatro comidas, dos bloques de 30 minutos de caminata y ocho horas de sueño. Una caminata continua de una hora cuenta como dos bloques. Las tres clases de calistenia se siguen por semana. En Historial, usá **Guardar día** antes de cambiar de fecha.
 
 En **Controles**, cargá únicamente las mediciones que tengas. Cada fecha admite un control, que podés editar o eliminar. La suma de pliegues se calcula si están los ocho. Los pesajes de consulta se editan desde el control. La meta personal se configura por separado.
 
-Los registros de plan y controles se guardan en SQLite y se incluyen en JSON y CSV. La generación de tips de IA no recibe estos registros. Si existe un archivo local `checkup-draft.json` en la carpeta de datos, la app de escritorio ofrece revisar el control y elegir si cambia la meta antes de guardar. El borrador queda fuera de la exportación y se oculta mientras exista un control para esa fecha.
+Los registros de plan y controles se guardan en SQLite y se incluyen en JSON y CSV. Si existe un archivo local `checkup-draft.json` en la carpeta de datos, la app de escritorio ofrece revisar el control y elegir si cambia la meta antes de guardar. El borrador queda fuera de la exportación y se oculta mientras exista un control para esa fecha.
 
 ## Stack
 
@@ -29,7 +29,6 @@ Los registros de plan y controles se guardan en SQLite y se incluyen en JSON y C
 - **Frontend**: [Svelte 5](https://svelte.dev/) + [Tailwind CSS v4](https://tailwindcss.com/)
 - **Base de datos**: SQLite (local, WAL mode)
 - **Servidor HTTP**: [Axum](https://github.com/tokio-rs/axum) (embebido, sirve frontend + API REST en `:3333`)
-- **IA**: API de Claude (Anthropic) para tips de salud
 
 ## Requisitos
 
@@ -78,7 +77,7 @@ Tauri v2 (ventana nativa macOS)
     ├── Tauri IPC commands
     ├── Axum HTTP server (:3333) ← acceso desde el navegador
     ├── SQLite (compartido, modo WAL)
-    └── Cliente API de Claude (reqwest)
+    └── Recordatorios (notificaciones de macOS)
 ```
 
 Desktop y navegador comparten la misma base de datos — no necesita sincronización.
@@ -91,7 +90,7 @@ Los datos se guardan localmente en:
 ~/Library/Application Support/com.matiasvaldez.health-tracker/health-tracker.db
 ```
 
-La clave de API se guarda en:
+La configuración (meta y recordatorios) se guarda en:
 
 ```
 ~/Library/Application Support/com.matiasvaldez.health-tracker/config.json
@@ -111,9 +110,7 @@ health-tracker/
 │       ├── plan/              # Registro diario y resumen semanal
 │       ├── checkups/          # Controles antropométricos
 │       ├── weight/            # Registro de peso
-│       ├── meditation/        # Registro de meditación
-│       ├── feelings/          # Diario de estado de ánimo
-│       ├── tips/              # Tips de salud con IA
+│       ├── menu/              # Menú semanal, compras y meal prep
 │       └── settings/          # Configuración
 ├── src-tauri/                # Backend (Rust)
 │   ├── src/
@@ -125,9 +122,11 @@ health-tracker/
 │   │   ├── commands.rs       # Comandos Tauri IPC
 │   │   ├── handlers.rs       # Handlers REST (Axum)
 │   │   ├── server.rs         # Router y servidor HTTP
-│   │   └── claude.rs         # Integración API de Claude
+│   │   ├── menu.rs           # Menú semanal
+│   │   └── reminders.rs      # Notificaciones del plan
 │   └── migrations/
 │       ├── 001_init.sql      # Esquema inicial
-│       └── 002_plan.sql      # Registros por fecha y tipo
+│       ├── 002_plan.sql      # Registros por fecha y tipo
+│       └── 003_nutrition.sql # Menús semanales
 └── README.md
 ```

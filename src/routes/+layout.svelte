@@ -5,14 +5,11 @@
 	let { children } = $props();
 
 	const navItems = [
-		{ href: '/', label: 'Inicio', icon: '◉' },
-		{ href: '/plan', label: 'Plan diario', icon: '☑' },
+		{ href: '/', label: 'Hoy', icon: '◉' },
+		{ href: '/plan', label: 'Historial', icon: '☑' },
 		{ href: '/menu', label: 'Menú y compras', icon: '▤' },
 		{ href: '/checkups', label: 'Controles', icon: '◫' },
 		{ href: '/weight', label: 'Peso', icon: '⚖' },
-		{ href: '/meditation', label: 'Meditación', icon: '◎' },
-		{ href: '/feelings', label: 'Estado de ánimo', icon: '♡' },
-		{ href: '/tips', label: 'Tips IA', icon: '✦' },
 		{ href: '/settings', label: 'Configuración', icon: '⚙' }
 	];
 </script>
